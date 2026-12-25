@@ -54,16 +54,36 @@ A row shows the two shortest windows. A single window fills the row. If a provid
 
 ## Install
 
+### With the standard Herdr sidebar
+
 ```sh
 mise run install
 herdr-app do layout.switch --name usage
 ```
 
-To go back, run `herdr-app do layout.switch --name main`.
+This copies the mod and builds a `usage` layout: your installed `main` layout with the block above the sidebar footer. It does not change `main`. To go back, run `herdr-app do layout.switch --name main`.
 
-`install.sh` copies the mod. Do not symlink it, because Herdr does not see changes inside a symlinked mod folder.
+After a Herdr update, run the install again. It replaces the `usage` layout, but keeps the theme you picked for `main`.
 
-The script also builds the `usage` layout from the installed `main` layout with `layout.jq`. After a Herdr update, run it again. The new layout keeps the theme you picked for `main`.
+### In your own layout
+
+1. Copy the mod:
+
+   ```sh
+   cp -R mods/usage ~/.config/herdr-app/mods/
+   ```
+
+2. In `~/.config/herdr-app/layouts/<name>.json`, add this block to the `children` of your sidebar column:
+
+   ```json
+   { "id": "usage", "type": "block", "size": { "px": 0 }, "content": { "mod": "usage" } }
+   ```
+
+- Keep the ID `usage`. The mod uses it to set its own height, so `0` is only the start value.
+- Put the block low in the sidebar, because the details open above it.
+- The folded style works only if the ID of the sidebar column is `sidebar`.
+
+Copy the mod folder. Do not symlink it, because Herdr does not see changes inside a symlinked mod folder.
 
 ## Test
 
