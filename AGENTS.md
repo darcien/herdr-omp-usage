@@ -37,7 +37,9 @@
 ## Writing
 
 - Use plain Simplified Technical English: short sentences, one term per concept.
-- Update `README.md` when what the user sees changes.
+- Update `README.md` and `RECIPE.md` when what the user sees changes.
+- `RECIPE.md` is the brief for the Herdr gallery. The Herdr guide sets its
+  sections.
 
 ## Commits
 

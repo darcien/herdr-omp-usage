@@ -5,11 +5,11 @@ A compact block above the sidebar footer that shows how much of each AI subscrip
 > [!IMPORTANT]
 > This mod works only with [omp](https://github.com/can1357/oh-my-pi). It shows the providers that you are signed in to in omp. Without omp, the block stays empty and shows no error.
 
-![The usage block at the bottom left of the Herdr window](preview.png)
+![The usage block at the bottom left of the Herdr window](window.png)
 
 ## Read a row
 
-![Usage rows, with the details open for Codex](details.png)
+![Usage rows, with the details open for Codex](preview.png)
 
 - The fill is the quota used.
 - The tick is now: the share of the window's time that has passed.
