@@ -33,11 +33,12 @@ function icon(t, id) {
   return tint ? svg(path).size(14).flex_none().text_color(t.foreground) : image(path).size(14).flex_none();
 }
 
-function tick(t, used, at) {
-  const line = div().absolute().left(percent(at));
-  return used < at
-    ? line.top(1).w(1.5).h(8).bg(t.muted)
-    : line.top(3).w(2).h(4).bg(t.chrome);
+function tick(t, at) {
+  const mark = () => div().absolute().left(percent(at));
+  return [
+    mark().top(3).ml(-2.25).w(4.5).h(4).bg(t.chrome),
+    mark().top(0).ml(-0.75).w(1.5).h(10).bg(t.foreground),
+  ];
 }
 
 function bar(t, window, now) {
@@ -45,7 +46,7 @@ function bar(t, window, now) {
   const fill = div().h(4).w(percent(window.used)).rounded(2).bg(t[FILL[band(window, now)]]);
   return div().relative().flex_1().min_w(0).h(10)
     .child(div().absolute().left(0).right(0).top(3).h(4).rounded(2).overflow_hidden().bg(t.selected).child(fill))
-    .when(at !== null && window.used < 1, (el) => el.child(tick(t, window.used, at)));
+    .when(at !== null && window.used < 1, (el) => el.children(tick(t, at)));
 }
 
 function resetTime({ resetsAt, expired }, now, showClock) {
