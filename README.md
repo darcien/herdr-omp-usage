@@ -24,7 +24,15 @@ If the fill is past the tick, the quota runs out before the reset at the current
 | To | Do |
 |---|---|
 | Switch between time left and clock time | Click the block. |
-| See exact numbers | Point at a row. |
+| See the details | Point at a row. |
+
+The details show what the row leaves out:
+
+- **Budget:** how much you can use per hour or per day and still last until the reset.
+- The reset as a clock time. In clock mode, it is the time left.
+- Limits for one model, if the provider has them.
+- When the quota runs out at the current rate, if that is before the reset.
+- Free resets and when the next one expires. The line is yellow on the last day.
 
 After a reset, the bar is empty and the time is `…` until omp has new data. This can take about 6 minutes.
 
@@ -36,7 +44,7 @@ A provider without quota data has no row. With no rows, the block takes no space
 
 The mod runs `omp usage --json` every minute, so `omp` must be on your `PATH`. Only providers signed in to omp show. omp contacts the providers with its own logins.
 
-A row shows the two shortest windows, and the tooltip lists all of them. If a provider also reports model-specific limits, only the account-wide ones show.
+A row shows the two shortest windows. If a provider also reports limits for one model, the row shows only the account-wide ones.
 
 ## Install
 

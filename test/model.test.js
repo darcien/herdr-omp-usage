@@ -14,8 +14,8 @@ const MONTH = { id: "monthly" };
 const limit = (window, amount, scope = {}) => ({ id: "limit", label: "Extra usage", scope, window, amount });
 const report = (provider, limits, email) => ({ provider, fetchedAt: NOW, metadata: { email }, limits });
 const usage = (limits) =>
-  accounts({ reports: [report("anthropic", limits)] }).flatMap(({ windows }) =>
-    windows.map(({ tag, used }) => [tag, used]),
+  accounts({ reports: [report("anthropic", limits)] }).flatMap(({ limits: found }) =>
+    slots(found).filter(Boolean).map(({ tag, used }) => [tag, used]),
   );
 
 test("an account-wide limit wins over a model limit", () => {
@@ -41,26 +41,23 @@ test("a limit without a window shows only when there is no other", () => {
   const extra = limit(undefined, { usedFraction: 0.95 });
   assert.deepEqual(usage([extra, limit(WEEK, { usedFraction: 0.1 })]), [["7d", 0.1]]);
   const [account] = accounts({ reports: [report("anthropic", [extra])] });
-  assert.equal(details(account, NOW), "Claude\nExtra usage: 95% used\nUpdated <1m ago");
+  assert.deepEqual(details(account, NOW).rows, [{ name: "Extra usage", tone: "crit", used: "95%", budget: "", reset: "" }]);
 });
 
 test("a window id gives the duration when omp leaves it out", () => {
-  const [{ windows }] = accounts({
+  const [{ limits }] = accounts({
     reports: [report("kimi-code", [limit({ id: "7d", resetsAt: NOW + 5 * DAY }, { usedFraction: 0.6 })])],
   });
-  assert.equal(windows[0].tag, "7d");
-  assert.equal(band(windows[0], NOW), "warn");
+  assert.equal(limits[0].tag, "7d");
+  assert.equal(band(limits[0], NOW), "warn");
 });
 
 test("a partial refill has no pace", () => {
-  const [{ windows }] = accounts({
+  const [{ limits }] = accounts({
     reports: [report("synthetic", [limit({ ...WEEK, resetsAt: NOW + 2 * HOUR, resetLabel: "regen" }, { usedFraction: 0.6 })])],
   });
-  assert.equal(elapsed(windows[0], NOW), null);
-  assert.equal(
-    details({ name: "Synthetic", fetchedAt: NOW, windows }, NOW),
-    "Synthetic\n7d: 60% used, regen 14:00 (in 2h)\nUpdated <1m ago",
-  );
+  assert.equal(elapsed(limits[0], NOW), null);
+  assert.equal(details({ limits, freeResets: {}, fetchedAt: NOW }, NOW).rows[0].budget, "");
 });
 
 test("used comes from the best available amount and stays in range", () => {
@@ -77,7 +74,8 @@ test("used comes from the best available amount and stays in range", () => {
 
 test("windows sort by duration, unknown last", () => {
   const limits = [MONTH, WEEK, { id: "credits" }, FIVE_HOURS].map((window) => limit(window, { usedFraction: 0 }));
-  assert.deepEqual(usage(limits).map(([tag]) => tag), ["5h", "7d", "mo", ""]);
+  const [account] = accounts({ reports: [report("anthropic", limits)] });
+  assert.deepEqual(account.limits.map(({ tag }) => tag), ["5h", "7d", "mo", ""]);
 });
 
 test("accounts sort by name, then owner, and show the owner only when a provider has several", () => {
@@ -107,10 +105,9 @@ test("accounts without an email still get distinct owners", () => {
 });
 
 test("a single long window goes to the right slot", () => {
-  const short = { tag: "5h", durationMs: 5 * HOUR };
-  const long = { tag: "7d", durationMs: 7 * DAY };
-  const month = { tag: "mo" };
-  assert.deepEqual(slots([]), [undefined, undefined]);
+  const short = { id: "5h", tag: "5h", durationMs: 5 * HOUR };
+  const long = { id: "7d", tag: "7d", durationMs: 7 * DAY };
+  const month = { id: "monthly", tag: "mo" };
   assert.deepEqual(slots([short]), [short, undefined]);
   assert.deepEqual(slots([long]), [undefined, long]);
   assert.deepEqual(slots([month]), [undefined, month]);
@@ -144,17 +141,16 @@ test("band depends on usage, and on pace from half used", () => {
 });
 
 test("a reading ends at its reset", () => {
-  const spent = { tag: "5h", used: 1, durationMs: 5 * HOUR, resetsAt: NOW };
-  const account = { name: "Codex", fetchedAt: NOW - 3 * MINUTE, windows: [spent] };
-  assert.deepEqual(current(account, NOW - 1).windows, [spent]);
+  const spent = { name: "5h", used: 1, durationMs: 5 * HOUR, resetsAt: NOW };
+  const account = { name: "Codex", fetchedAt: NOW, freeResets: {}, limits: [spent] };
+  assert.deepEqual(current(account, NOW - 1).limits, [spent]);
 
-  const after = current(account, NOW);
-  assert.equal(after.windows[0].used, 0);
-  assert.equal(band(after.windows[0], NOW), "ok");
-  assert.equal(details(after, NOW), "Codex\n5h: reset, waiting for new data\nUpdated 3m ago");
+  const { rows, notes } = details(current(account, NOW), NOW);
+  assert.deepEqual(rows, [{ name: "5h", tone: "ok", used: "…", budget: "", reset: "…" }]);
+  assert.deepEqual(notes, [{ tone: "ok", text: "Waiting for new data" }]);
 
   const refill = { ...spent, resetLabel: "regen" };
-  assert.deepEqual(current({ windows: [refill] }, NOW).windows, [refill]);
+  assert.deepEqual(current({ limits: [refill] }, NOW).limits, [refill]);
 });
 
 test("countdown rounds down and drops zero units", () => {
@@ -187,31 +183,73 @@ test("an account is stale after more than 15 minutes", () => {
   assert.equal(isStale({ fetchedAt: NOW - 15 * MINUTE - 1 }, NOW), true);
 });
 
-test("details show pace and warn when the quota runs out early", () => {
-  const windows = [
-    { tag: "5h", used: 0.29, durationMs: 5 * HOUR, resetsAt: NOW + 3 * HOUR + 56 * MINUTE },
-    { tag: "7d", used: 0.835, durationMs: 7 * DAY, resetsAt: NOW + 42 * HOUR },
-  ];
-  assert.equal(
-    details({ name: "Claude", owner: "me@x.dev", fetchedAt: NOW - 2 * MINUTE, windows }, NOW),
-    [
-      "Claude (me@x.dev)",
-      "5h: 29% used, resets 15:56 (in 3h56m)",
-      "Now: 1h4m of 5h",
-      "7d: 83% used, resets Fri 06:00 (in 1d18h)",
-      "Now: day 6 of 7. Runs out about 17h before reset",
-      "Updated 2m ago",
-    ].join("\n"),
-  );
+const account = (limits, extra) => ({ name: "Codex", fetchedAt: NOW, freeResets: {}, limits, ...extra });
+const texts = (value, now = NOW) => details(value, now).notes.map(({ tone, text }) => [tone, text]);
+const five = { name: "5h", tag: "5h", used: 0.29, durationMs: 5 * HOUR, resetsAt: NOW + 4 * HOUR };
+const week = { name: "7d", tag: "7d", used: 0.83, durationMs: 7 * DAY, resetsAt: NOW + 43 * HOUR };
+
+test("details give the safe rate until the reset, and the time the row does not show", () => {
+  const value = account([five, week]);
+  assert.deepEqual(details(value, NOW, false), {
+    title: "Codex",
+    columns: ["Used", "Budget", "Resets"],
+    rows: [
+      { name: "5h", tone: "ok", used: "29%", budget: "17%/h", reset: "16:00" },
+      { name: "7d", tone: "warn", used: "83%", budget: "9%/day", reset: "Fri 07:00" },
+    ],
+    notes: [{ tone: "warn", text: "7d runs out about Thu 13:00" }],
+  });
+  const inClockMode = details(value, NOW, true);
+  assert.equal(inClockMode.columns[2], "Resets in");
+  assert.deepEqual(inClockMode.rows.map(({ reset }) => reset), ["4h", "1d19h"]);
 });
 
-test("details leave out unknown parts and never round up to 100%", () => {
-  const windows = [
-    { tag: "5h", used: 0.996, durationMs: 5 * HOUR, resetsAt: NOW + 1000 },
-    { tag: "", label: "Bonus", used: 0.1 },
+test("the budget is never more than what is left", () => {
+  const budgetOf = (limit) => details(account([limit]), NOW).rows[0].budget;
+  assert.equal(budgetOf({ ...five, used: 0.5, resetsAt: NOW + 10 * MINUTE }), "50%/h");
+  assert.equal(budgetOf({ ...week, used: 1 }), "0%/day");
+  assert.equal(budgetOf({ ...week, used: 0.995 }), "<1%/day");
+});
+
+test("a run-out shows only for a coloured limit that ends before its reset", () => {
+  assert.deepEqual(texts(account([{ ...five, used: 0.4 }])), []);
+  assert.deepEqual(texts(account([{ ...week, used: 1 }])), []);
+  assert.deepEqual(texts(account([{ ...week, used: 0.8, resetsAt: NOW + HOUR }])), []);
+});
+
+test("a free reset shows its next expiry, in yellow on its last day", () => {
+  const credits = (...hours) =>
+    hours.map((hour) => ({ status: "available", expiresAt: new Date(NOW + hour * HOUR).toISOString() }));
+  const read = (resetCredits) => {
+    const reports = [{ ...report("openai-codex", [limit(WEEK, { usedFraction: 0 })]), resetCredits }];
+    return texts(accounts({ reports })[0]);
+  };
+  assert.deepEqual(read(undefined), []);
+  assert.deepEqual(read({ availableCount: 0, credits: [] }), []);
+  assert.deepEqual(read({ availableCount: 1 }), [["ok", "1 free reset"]]);
+  assert.deepEqual(read({ availableCount: 1, credits: credits(21) }), [["warn", "1 free reset, expires Thu 09:00"]]);
+  assert.deepEqual(read({ availableCount: 2, credits: credits(96, 48) }), [["ok", "2 free resets, next expires Fri 12:00"]]);
+  const redeemed = { status: "redeemed", expiresAt: new Date(NOW + HOUR).toISOString() };
+  assert.deepEqual(read({ availableCount: 1, credits: [redeemed, ...credits(48)] }), [["ok", "1 free reset, expires Fri 12:00"]]);
+});
+
+test("details list the limits that the row hides, each with its own name", () => {
+  const amount = { usedFraction: 0.1 };
+  const limits = [
+    { ...limit(WEEK, amount, { tier: "fable" }), label: "Claude 7 Day (Fable)" },
+    { ...limit(WEEK, amount), label: "Claude 7 Day" },
+    { ...limit(WEEK, amount), label: "Other Models" },
+    limit(undefined, amount),
   ];
-  assert.equal(
-    details({ name: "Codex", fetchedAt: NOW, windows }, NOW),
-    ["Codex", "5h: 99% used, resets 12:00 (in <1m)", "Now: 4h59m of 5h", "Bonus: 10% used", "Updated <1m ago"].join("\n"),
-  );
+  const [value] = accounts({ reports: [report("anthropic", limits)] });
+  assert.deepEqual(details(value, NOW).rows.map(({ name }) => name), ["7d", "Other Models", "7d Fable", "Extra usage"]);
+  assert.equal(slots(value.limits).filter(Boolean).length, 1);
+});
+
+test("details show the owner and the age only when they matter", () => {
+  assert.deepEqual(texts(account([five])), []);
+  assert.deepEqual(texts(account([five], { owner: "a@x.dev", fetchedAt: NOW - 22 * MINUTE })), [
+    ["ok", "a@x.dev"],
+    ["ok", "Updated 22m ago"],
+  ]);
 });

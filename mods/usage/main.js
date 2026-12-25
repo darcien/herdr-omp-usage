@@ -1,14 +1,16 @@
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { checking, exec, layout, run, theme } from "herdr";
+import { checking, exec, layout, props, run, theme } from "herdr";
 import { accounts, band, clock, countdown, current, details, elapsed, isLong, isStale, slots } from "./model.js";
+import { Popover, TONES, popover } from "./popover.js";
 import { provider } from "./providers.js";
 
 const ID = "usage";
 const ROW_HEIGHT = 24;
-const FRAME_HEIGHT = 11;
+const FRAME_TOP = 6;
+const FRAME_BOTTOM = 5;
 const RAIL_BELOW = 160;
-const FILL = { ok: "muted", warn: "ansi3", crit: "ansi1" };
+const FILL = { ok: "muted", ...TONES };
 
 const percent = (share) => `${share * 100}%`;
 
@@ -22,7 +24,7 @@ function findNode(node, id) {
 }
 
 function fit(count) {
-  const px = count ? count * ROW_HEIGHT + FRAME_HEIGHT : 0;
+  const px = count ? count * ROW_HEIGHT + FRAME_TOP + FRAME_BOTTOM : 0;
   const node = findNode(layout(), ID);
   if (node && node.size?.px !== px) run("layout.resize", { id: ID, px });
 }
@@ -75,23 +77,26 @@ function railBar(t, window, now) {
 
 function shell(t, account, index, now) {
   return h_flex().id(`usage-${index}`).h(ROW_HEIGHT).flex_none().items_center().rounded(7)
-    .hover((s) => s.bg(t.hover)).tooltip(details(account, now)).opacity(isStale(account, now) ? 0.45 : 1)
+    .hover((s) => s.bg(t.hover)).opacity(isStale(account, now) ? 0.45 : 1)
     .child(icon(t, account.provider));
 }
 
 function row(t, account, index, now, showClock) {
   return shell(t, account, index, now).px(8).gap(5)
-    .children(slots(account.windows).flatMap((window) => cell(t, window, now, showClock)));
+    .children(slots(account.limits).flatMap((window) => cell(t, window, now, showClock)));
 }
 
 function rail(t, account, index, now) {
   return shell(t, account, index, now).justify_center().gap(4)
-    .children(slots(account.windows).filter(Boolean).map((window) => railBar(t, window, now)));
+    .children(slots(account.limits).filter(Boolean).map((window) => railBar(t, window, now)));
 }
 
 export default class Usage extends View {
   init(_props, cx) {
+    this.detail = props()?.detail;
+    if (this.detail) return;
     this.accounts = [];
+    this.popover = new Popover();
     this.clock = localStorage.getItem("clock") === "true";
     if (checking()) return;
     this.refresh(cx);
@@ -100,31 +105,46 @@ export default class Usage extends View {
 
   refresh(cx) {
     cx.spawn(async (cx) => {
+      const { length } = this.accounts;
       try {
         const { code, stdout } = await exec("omp", ["usage", "--json"]);
         if (code === 0) this.accounts = accounts(JSON.parse(stdout));
       } catch (error) {
         console.log(`usage: ${error}`);
       }
+      if (this.accounts.length !== length) this.popover.close();
       fit(this.accounts.length);
       cx.notify();
     });
   }
 
+  close() {
+    this.popover?.close();
+  }
+
+  point(account, index, { bounds }, cx) {
+    const offset = index * ROW_HEIGHT + FRAME_TOP;
+    this.popover.point(index, bounds, offset, cx, () => details(account, Date.now(), this.clock));
+  }
+
   toggleClock(cx) {
+    this.popover.close();
     this.clock = !this.clock;
     localStorage.setItem("clock", String(this.clock));
     cx.notify();
   }
 
   render() {
-    if (!this.accounts.length) return div();
     const t = theme();
+    if (this.detail) return popover(t, this.detail);
+    if (!this.accounts.length) return div();
     const now = Date.now();
     const narrow = findNode(layout(), "sidebar")?.size?.px < RAIL_BELOW;
     return v_flex().id(ID).size_full().py(5).px(8).border_t(1).border_color(t.border)
       .text_size(11.5).cursor_pointer().on_click((_event, cx) => this.toggleClock(cx))
       .children(this.accounts.map((account) => current(account, now)).map((account, index) =>
-        narrow ? rail(t, account, index, now) : row(t, account, index, now, this.clock)));
+        (narrow ? rail(t, account, index, now) : row(t, account, index, now, this.clock))
+          .on_mouse_move((event, cx) => this.point(account, index, event, cx))
+          .on_hover((over) => over || this.popover.close(index))));
   }
 }

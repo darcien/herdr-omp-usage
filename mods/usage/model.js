@@ -34,45 +34,65 @@ const tagOf = (id, durationMs) => {
   return `${Math.round(durationMs / DAY)}d`;
 };
 
-const toWindow = ({ id, label, window = { id, label }, amount }) => {
-  const durationMs = durationOf(window);
+const isScoped = ({ scope }) => Boolean(scope.modelId || scope.tier);
+
+const rankOf = (limit) => {
+  if (!limit.window) return 2;
+  return isScoped(limit) ? 1 : 0;
+};
+
+const nameOf = (limit, tag) => {
+  if (tag && !isScoped(limit)) return tag;
+  const [, model] = limit.label.match(/\((.+)\)$/) ?? [];
+  return `${tag} ${model ?? limit.label}`.trim();
+};
+
+const toLimit = (limit) => {
+  const { id, resetsAt, resetLabel } = limit.window ?? limit;
+  const durationMs = durationOf(limit.window ?? limit);
+  const tag = tagOf(id, durationMs);
   return {
-    id: window.id,
-    tag: tagOf(window.id, durationMs),
-    label: window.label,
-    used: clamp(usedShare(amount)),
+    id,
+    tag,
+    label: limit.label,
+    name: nameOf(limit, tag),
+    rank: rankOf(limit),
+    used: clamp(usedShare(limit.amount)),
     durationMs,
-    resetsAt: window.resetsAt,
-    resetLabel: window.resetLabel,
+    resetsAt,
+    resetLabel,
   };
 };
 
-const windowsOf = (limits) => {
-  const measured = limits.filter(isMeasured);
-  const windowed = measured.filter(({ window }) => window);
-  const accountWide = windowed.filter(({ scope }) => !scope.modelId && !scope.tier);
-  const shown = [accountWide, windowed, measured].find((list) => list.length) ?? [];
-  const byId = new Map();
-  for (const window of shown.map(toWindow)) {
-    const known = byId.get(window.id);
-    if (!known || window.used > known.used) byId.set(window.id, window);
-  }
-  return [...byId.values()].sort((a, b) => compare(a.durationMs ?? Infinity, b.durationMs ?? Infinity));
-};
+const byRankThenDuration = (a, b) =>
+  a.rank - b.rank || compare(a.durationMs ?? Infinity, b.durationMs ?? Infinity);
+
+const nameApart = (limit, index, limits) =>
+  limits.findIndex(({ name }) => name === limit.name) < index ? { ...limit, name: limit.label } : limit;
+
+const freeResetsOf = ({ availableCount = 0, credits = [] } = {}) => ({
+  count: availableCount,
+  expiresAt: Math.min(
+    ...credits
+      .filter(({ status, expiresAt }) => status === "available" && expiresAt)
+      .map(({ expiresAt }) => Date.parse(expiresAt)),
+  ),
+});
 
 const ownerOf = ({ email, orgName, credentialId } = {}) =>
   [email, orgName].filter(Boolean).join(", ") || `#${credentialId}`;
 
 export const accounts = ({ reports }) => {
   const found = reports
-    .map(({ provider: id, fetchedAt, metadata, limits }) => ({
+    .map(({ provider: id, fetchedAt, metadata, limits, resetCredits }) => ({
       provider: id,
       name: provider(id).name,
       owner: ownerOf(metadata),
       fetchedAt,
-      windows: windowsOf(limits),
+      limits: limits.filter(isMeasured).map(toLimit).sort(byRankThenDuration).map(nameApart),
+      freeResets: freeResetsOf(resetCredits),
     }))
-    .filter(({ windows }) => windows.length > 0)
+    .filter(({ limits }) => limits.length > 0)
     .sort((a, b) => compare(a.name, b.name) || compare(a.owner, b.owner));
   const isShared = (id) => found.filter((account) => account.provider === id).length > 1;
   return found.map((account) => ({
@@ -81,20 +101,25 @@ export const accounts = ({ reports }) => {
   }));
 };
 
-const expire = (window, now) =>
-  window.resetsAt <= now && !window.resetLabel
-    ? { ...window, used: 0, resetsAt: undefined, expired: true }
-    : window;
+const expire = (limit, now) =>
+  limit.resetsAt <= now && !limit.resetLabel
+    ? { ...limit, used: 0, resetsAt: undefined, expired: true }
+    : limit;
 
 export const current = (account, now) => ({
   ...account,
-  windows: account.windows.map((window) => expire(window, now)),
+  limits: account.limits.map((limit) => expire(limit, now)),
 });
 
 export const isLong = ({ tag, durationMs }) => durationMs >= DAY || tag === "mo";
 
-export const slots = (windows) => {
-  const [first, second] = windows;
+export const slots = (limits) => {
+  const byId = new Map();
+  for (const limit of limits.filter(({ rank }) => rank === limits[0].rank)) {
+    const known = byId.get(limit.id);
+    if (!known || limit.used > known.used) byId.set(limit.id, limit);
+  }
+  const [first, second] = byId.values();
   return first && !second && isLong(first) ? [undefined, first] : [first, second];
 };
 
@@ -121,52 +146,84 @@ export const countdown = (ms) => {
 
 const pad = (number) => String(number).padStart(2, "0");
 
-export const clock = (at, now) => {
+const timeOf = (at) => {
   const date = new Date(at);
-  const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
-  if (at - now < DAY) return time;
-  if (at - now < 7 * DAY) return `${WEEKDAYS[date.getDay()]} ${time}`;
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
+
+const dayOf = (at, now) => {
+  const date = new Date(at);
+  if (at - now < 7 * DAY) return `${WEEKDAYS[date.getDay()]} ${timeOf(at)}`;
   return `${MONTHS[date.getMonth()]} ${date.getDate()}`;
 };
+
+export const clock = (at, now) => (at - now < DAY ? timeOf(at) : dayOf(at, now));
+
+const isSameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+
+const moment = (at, now) => (isSameDay(at, now) ? timeOf(at) : dayOf(at, now));
 
 export const isStale = ({ fetchedAt }, now) => now - fetchedAt > STALE_AFTER;
 
 const percent = (share) => {
+  if (share > 0 && share < 0.01) return "<1%";
   // 0.29 * 100 is 28.999999999999996, so a bare floor would show 28%.
   return `${Math.floor(share * 100 + 1e-9)}%`;
 };
 
-const resetText = ({ resetsAt, resetLabel = "resets" }, now) => {
+const budget = (limit, now) => {
+  if (!limit.resetsAt || limit.resetLabel) return "";
+  const [unit, name] = isLong(limit) ? [DAY, "day"] : [HOUR, "h"];
+  return `${percent((1 - limit.used) / Math.max(1, (limit.resetsAt - now) / unit))}/${name}`;
+};
+
+const resetOf = ({ resetsAt, expired }, now, showClock) => {
+  if (expired) return "…";
   if (!resetsAt) return "";
-  return `, ${resetLabel} ${clock(resetsAt, now)} (in ${countdown(resetsAt - now)})`;
+  return showClock ? countdown(resetsAt - now) : moment(resetsAt, now);
 };
 
-const progressText = ({ tag, durationMs }, elapsedMs) => {
-  if (durationMs < 2 * DAY) return `${countdown(elapsedMs)} of ${tag}`;
-  const days = Math.round(durationMs / DAY);
-  return `day ${Math.min(days, Math.floor(elapsedMs / DAY) + 1)} of ${days}`;
+const toRow = (limit, now, showClock) => ({
+  name: limit.name,
+  tone: band(limit, now),
+  used: limit.expired ? "…" : percent(limit.used),
+  budget: budget(limit, now),
+  reset: resetOf(limit, now, showClock),
+});
+
+const runOutNote = (limit, now) => {
+  const tone = band(limit, now);
+  const share = elapsed(limit, now);
+  if (tone === "ok" || limit.used === 1 || share === null) return [];
+  const at = now + (share * limit.durationMs * (1 - limit.used)) / limit.used;
+  if (at >= limit.resetsAt) return [];
+  const rounded = isLong(limit) ? Math.max(now, at - (at % HOUR)) : at;
+  return [{ tone, text: `${limit.name} runs out about ${moment(rounded, now)}` }];
 };
 
-const runOutText = (window, elapsedMs, now) => {
-  if (window.used >= 1 || band(window, now) === "ok") return "";
-  const lead = window.durationMs - elapsedMs / window.used;
-  if (lead < MINUTE) return "";
-  return `. Runs out about ${countdown(lead < HOUR ? lead : lead - (lead % HOUR))} before reset`;
+const freeResetNote = ({ count, expiresAt }, now) => {
+  if (!count || expiresAt <= now) return [];
+  const label = count === 1 ? "1 free reset" : `${count} free resets`;
+  if (expiresAt === Infinity) return [{ tone: "ok", text: label }];
+  return [{
+    tone: expiresAt - now < DAY ? "warn" : "ok",
+    text: `${label}, ${count === 1 ? "expires" : "next expires"} ${moment(expiresAt, now)}`,
+  }];
 };
 
-const windowLines = (window, now) => {
-  const name = window.tag || window.label;
-  if (window.expired) return [`${name}: reset, waiting for new data`];
-  const usage = `${name}: ${percent(window.used)} used${resetText(window, now)}`;
-  const share = elapsed(window, now);
-  if (share === null) return [usage];
-  const elapsedMs = Math.round(share * window.durationMs);
-  return [usage, `Now: ${progressText(window, elapsedMs)}${runOutText(window, elapsedMs, now)}`];
+const ageNote = (account, now) => {
+  if (account.limits.some(({ expired }) => expired)) return [{ tone: "ok", text: "Waiting for new data" }];
+  return isStale(account, now) ? [{ tone: "ok", text: `Updated ${countdown(now - account.fetchedAt)} ago` }] : [];
 };
 
-export const details = ({ name, owner, fetchedAt, windows }, now) =>
-  [
-    owner ? `${name} (${owner})` : name,
-    ...windows.flatMap((window) => windowLines(window, now)),
-    `Updated ${countdown(now - fetchedAt)} ago`,
-  ].join("\n");
+export const details = (account, now, showClock) => ({
+  title: account.name,
+  columns: ["Used", "Budget", showClock ? "Resets in" : "Resets"],
+  rows: account.limits.map((limit) => toRow(limit, now, showClock)),
+  notes: [
+    ...(account.owner ? [{ tone: "ok", text: account.owner }] : []),
+    ...account.limits.flatMap((limit) => runOutNote(limit, now)),
+    ...freeResetNote(account.freeResets, now),
+    ...ageNote(account, now),
+  ],
+});
