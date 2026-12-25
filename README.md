@@ -26,6 +26,8 @@ If the fill is past the tick, the quota runs out before the reset at the current
 | Switch between time left and clock time | Click the block. |
 | See exact numbers | Point at a row. |
 
+After a reset, the bar is empty and the time is `…` until omp has new data. This can take about 6 minutes.
+
 A faded row has data older than 15 minutes.
 
 A provider without quota data has no row. With no rows, the block takes no space.

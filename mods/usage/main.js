@@ -1,7 +1,7 @@
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { checking, exec, layout, run, theme } from "herdr";
-import { accounts, band, clock, countdown, details, elapsed, isLong, isStale, slots } from "./model.js";
+import { accounts, band, clock, countdown, current, details, elapsed, isLong, isStale, slots } from "./model.js";
 import { provider } from "./providers.js";
 
 const ID = "usage";
@@ -48,7 +48,8 @@ function bar(t, window, now) {
     .when(at !== null && window.used < 1, (el) => el.child(tick(t, window.used, at)));
 }
 
-function resetTime({ resetsAt }, now, showClock) {
+function resetTime({ resetsAt, expired }, now, showClock) {
+  if (expired) return "…";
   if (!resetsAt) return "";
   return showClock ? clock(resetsAt, now) : countdown(resetsAt - now);
 }
@@ -122,7 +123,7 @@ export default class Usage extends View {
     const narrow = findNode(layout(), "sidebar")?.size?.px < RAIL_BELOW;
     return v_flex().id(ID).size_full().py(5).px(8).border_t(1).border_color(t.border)
       .text_size(11.5).cursor_pointer().on_click((_event, cx) => this.toggleClock(cx))
-      .children(this.accounts.map((account, index) =>
+      .children(this.accounts.map((account) => current(account, now)).map((account, index) =>
         narrow ? rail(t, account, index, now) : row(t, account, index, now, this.clock)));
   }
 }

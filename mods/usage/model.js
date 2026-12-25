@@ -81,6 +81,16 @@ export const accounts = ({ reports }) => {
   }));
 };
 
+const expire = (window, now) =>
+  window.resetsAt <= now && !window.resetLabel
+    ? { ...window, used: 0, resetsAt: undefined, expired: true }
+    : window;
+
+export const current = (account, now) => ({
+  ...account,
+  windows: account.windows.map((window) => expire(window, now)),
+});
+
 export const isLong = ({ tag, durationMs }) => durationMs >= DAY || tag === "mo";
 
 export const slots = (windows) => {
@@ -100,7 +110,7 @@ export const band = (window, now) => {
 };
 
 export const countdown = (ms) => {
-  if (ms < MINUTE) return "now";
+  if (ms < MINUTE) return "<1m";
   const minutes = Math.floor(ms / MINUTE) % 60;
   const hours = Math.floor(ms / HOUR) % 24;
   const days = Math.floor(ms / DAY);
@@ -128,12 +138,11 @@ const percent = (share) => {
 
 const resetText = ({ resetsAt, resetLabel = "resets" }, now) => {
   if (!resetsAt) return "";
-  if (resetsAt - now < MINUTE) return `, ${resetLabel} now`;
   return `, ${resetLabel} ${clock(resetsAt, now)} (in ${countdown(resetsAt - now)})`;
 };
 
 const progressText = ({ tag, durationMs }, elapsedMs) => {
-  if (durationMs < 2 * DAY) return `${elapsedMs < MINUTE ? "0m" : countdown(elapsedMs)} of ${tag}`;
+  if (durationMs < 2 * DAY) return `${countdown(elapsedMs)} of ${tag}`;
   const days = Math.round(durationMs / DAY);
   return `day ${Math.min(days, Math.floor(elapsedMs / DAY) + 1)} of ${days}`;
 };
@@ -146,18 +155,18 @@ const runOutText = (window, elapsedMs, now) => {
 };
 
 const windowLines = (window, now) => {
-  const usage = `${window.tag || window.label}: ${percent(window.used)} used${resetText(window, now)}`;
+  const name = window.tag || window.label;
+  if (window.expired) return [`${name}: reset, waiting for new data`];
+  const usage = `${name}: ${percent(window.used)} used${resetText(window, now)}`;
   const share = elapsed(window, now);
   if (share === null) return [usage];
   const elapsedMs = Math.round(share * window.durationMs);
   return [usage, `Now: ${progressText(window, elapsedMs)}${runOutText(window, elapsedMs, now)}`];
 };
 
-export const details = ({ name, owner, fetchedAt, windows }, now) => {
-  const age = countdown(now - fetchedAt);
-  return [
+export const details = ({ name, owner, fetchedAt, windows }, now) =>
+  [
     owner ? `${name} (${owner})` : name,
     ...windows.flatMap((window) => windowLines(window, now)),
-    age === "now" ? "Updated now" : `Updated ${age} ago`,
+    `Updated ${countdown(now - fetchedAt)} ago`,
   ].join("\n");
-};

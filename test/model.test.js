@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { accounts, band, clock, countdown, details, elapsed, isStale, slots } from "../mods/usage/model.js";
+import { accounts, band, clock, countdown, current, details, elapsed, isStale, slots } from "../mods/usage/model.js";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -41,7 +41,7 @@ test("a limit without a window shows only when there is no other", () => {
   const extra = limit(undefined, { usedFraction: 0.95 });
   assert.deepEqual(usage([extra, limit(WEEK, { usedFraction: 0.1 })]), [["7d", 0.1]]);
   const [account] = accounts({ reports: [report("anthropic", [extra])] });
-  assert.equal(details(account, NOW), "Claude\nExtra usage: 95% used\nUpdated now");
+  assert.equal(details(account, NOW), "Claude\nExtra usage: 95% used\nUpdated <1m ago");
 });
 
 test("a window id gives the duration when omp leaves it out", () => {
@@ -59,7 +59,7 @@ test("a partial refill has no pace", () => {
   assert.equal(elapsed(windows[0], NOW), null);
   assert.equal(
     details({ name: "Synthetic", fetchedAt: NOW, windows }, NOW),
-    "Synthetic\n7d: 60% used, regen 14:00 (in 2h)\nUpdated now",
+    "Synthetic\n7d: 60% used, regen 14:00 (in 2h)\nUpdated <1m ago",
   );
 });
 
@@ -143,10 +143,23 @@ test("band depends on usage, and on pace from half used", () => {
   for (const [used, window, expected] of cases) assert.equal(band({ ...window, used }, NOW), expected);
 });
 
+test("a reading ends at its reset", () => {
+  const spent = { tag: "5h", used: 1, durationMs: 5 * HOUR, resetsAt: NOW };
+  const account = { name: "Codex", fetchedAt: NOW - 3 * MINUTE, windows: [spent] };
+  assert.deepEqual(current(account, NOW - 1).windows, [spent]);
+
+  const after = current(account, NOW);
+  assert.equal(after.windows[0].used, 0);
+  assert.equal(band(after.windows[0], NOW), "ok");
+  assert.equal(details(after, NOW), "Codex\n5h: reset, waiting for new data\nUpdated 3m ago");
+
+  const refill = { ...spent, resetLabel: "regen" };
+  assert.deepEqual(current({ windows: [refill] }, NOW).windows, [refill]);
+});
+
 test("countdown rounds down and drops zero units", () => {
   const cases = [
-    [-HOUR, "now"],
-    [59_000, "now"],
+    [59_000, "<1m"],
     [MINUTE, "1m"],
     [HOUR - 1, "59m"],
     [60 * MINUTE, "1h"],
@@ -192,13 +205,13 @@ test("details show pace and warn when the quota runs out early", () => {
   );
 });
 
-test("details leave out unknown parts and never say 'in now'", () => {
+test("details leave out unknown parts and never round up to 100%", () => {
   const windows = [
-    { tag: "5h", used: 0.996, durationMs: 5 * HOUR, resetsAt: NOW },
+    { tag: "5h", used: 0.996, durationMs: 5 * HOUR, resetsAt: NOW + 1000 },
     { tag: "", label: "Bonus", used: 0.1 },
   ];
   assert.equal(
     details({ name: "Codex", fetchedAt: NOW, windows }, NOW),
-    ["Codex", "5h: 99% used, resets now", "Now: 5h of 5h", "Bonus: 10% used", "Updated now"].join("\n"),
+    ["Codex", "5h: 99% used, resets 12:00 (in <1m)", "Now: 4h59m of 5h", "Bonus: 10% used", "Updated <1m ago"].join("\n"),
   );
 });
