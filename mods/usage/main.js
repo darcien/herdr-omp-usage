@@ -2,10 +2,9 @@ import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { checking, exec, layout, props, run, theme } from "herdr";
 import { accounts, band, clock, countdown, current, details, elapsed, isLong, isStale, slots } from "./model.js";
-import { Popover, TONES, popover } from "./popover.js";
+import { NAME, Popover, TONES, popover } from "./popover.js";
 import { provider } from "./providers.js";
 
-const ID = "usage";
 const ROW_HEIGHT = 24;
 const FRAME_TOP = 6;
 const FRAME_BOTTOM = 5;
@@ -25,8 +24,8 @@ function findNode(node, id) {
 
 function fit(count) {
   const px = count ? count * ROW_HEIGHT + FRAME_TOP + FRAME_BOTTOM : 0;
-  const node = findNode(layout(), ID);
-  if (node && node.size?.px !== px) run("layout.resize", { id: ID, px });
+  const node = findNode(layout(), NAME);
+  if (node && node.size?.px !== px) run("layout.resize", { id: NAME, px });
 }
 
 function icon(t, id) {
@@ -139,7 +138,7 @@ export default class Usage extends View {
     if (!this.accounts.length) return div();
     const now = Date.now();
     const narrow = findNode(layout(), "sidebar")?.size?.px < RAIL_BELOW;
-    return v_flex().id(ID).size_full().py(5).px(8).border_t(1).border_color(t.border)
+    return v_flex().id(NAME).size_full().py(5).px(8).border_t(1).border_color(t.border)
       .text_size(11.5).cursor_pointer().on_click((_event, cx) => this.toggleClock(cx))
       .children(this.accounts.map((account) => current(account, now)).map((account, index) =>
         (narrow ? rail(t, account, index, now) : row(t, account, index, now, this.clock))

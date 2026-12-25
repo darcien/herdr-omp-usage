@@ -76,9 +76,8 @@ details. It needs omp. The preview uses sample data.
   its own logins. The mod does not read the logins.
 - **Without omp, there is no error on screen.** The block stays empty and writes
   one line to the log. `omp` must be on the `PATH`.
-- **If you rename the mod, change two places:** the `mod` in the layout block and
-  `mod: "usage"` in `popover.js`. If you rename the block, change `ID` in
-  `main.js`.
+- **To rename the mod,** change `NAME` in `popover.js`. Use the same name for the
+  folder, and for the `id` and `mod` of the layout block.
 - **Put the block low in the sidebar.** The details open above it.
 - The folded style needs a sidebar column with the ID `sidebar`.
 - Herdr's `tooltip` takes only plain text. This is why the details are an overlay.

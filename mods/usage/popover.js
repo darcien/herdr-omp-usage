@@ -2,6 +2,8 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, openOverlay, settings } from "herdr";
 
+// The mod folder and its layout block must both have this name.
+export const NAME = "usage";
 const WIDTH = 252;
 const LINE = 16;
 const PADDING = 8;
@@ -54,7 +56,7 @@ export class Popover {
   open(bounds, offset, detail) {
     const { zoom } = settings();
     const y = bounds.y - (offset + DISTANCE + heightOf(detail)) * zoom;
-    this.overlay = openOverlay({ mod: "usage", kind: "window", width: WIDTH, at: { x: bounds.x, y }, props: { detail } });
+    this.overlay = openOverlay({ mod: NAME, kind: "window", width: WIDTH, at: { x: bounds.x, y }, props: { detail } });
   }
 
   close(index = this.index) {
