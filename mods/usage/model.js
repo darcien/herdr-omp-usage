@@ -171,12 +171,6 @@ const percent = (share) => {
   return `${Math.floor(share * 100 + 1e-9)}%`;
 };
 
-const budget = (limit, now) => {
-  if (!limit.resetsAt || limit.resetLabel) return "";
-  const [unit, name] = isLong(limit) ? [DAY, "day"] : [HOUR, "h"];
-  return `${percent((1 - limit.used) / Math.max(1, (limit.resetsAt - now) / unit))}/${name}`;
-};
-
 const resetOf = ({ resetsAt, expired }, now, showClock) => {
   if (expired) return "…";
   if (!resetsAt) return "";
@@ -187,18 +181,20 @@ const toRow = (limit, now, showClock) => ({
   name: limit.name,
   tone: band(limit, now),
   used: limit.expired ? "…" : percent(limit.used),
-  budget: budget(limit, now),
   reset: resetOf(limit, now, showClock),
 });
+
+const perDayNote = (limit, now) => {
+  const days = (limit.resetsAt - now) / DAY;
+  if (!isLong(limit) || limit.resetLabel || limit.used === 1 || !(days >= 1)) return [];
+  return [{ tone: "ok", text: `${limit.name} has ${percent((1 - limit.used) / days)} per day left` }];
+};
 
 const runOutNote = (limit, now) => {
   const tone = band(limit, now);
   const share = elapsed(limit, now);
-  if (tone === "ok" || limit.used === 1 || share === null) return [];
-  const at = now + (share * limit.durationMs * (1 - limit.used)) / limit.used;
-  if (at >= limit.resetsAt) return [];
-  const rounded = isLong(limit) ? Math.max(now, at - (at % HOUR)) : at;
-  return [{ tone, text: `${limit.name} runs out about ${moment(rounded, now)}` }];
+  if (tone === "ok" || limit.used === 1 || share === null || limit.used <= share) return [];
+  return [{ tone, text: `${limit.name} may run out before the reset` }];
 };
 
 const freeResetNote = ({ count, expiresAt }, now) => {
@@ -218,11 +214,11 @@ const ageNote = (account, now) => {
 
 export const details = (account, now, showClock) => ({
   title: account.name,
-  columns: ["Used", "Budget", showClock ? "Resets in" : "Resets"],
+  columns: ["Used", showClock ? "Resets in" : "Resets"],
   rows: account.limits.map((limit) => toRow(limit, now, showClock)),
   notes: [
     ...(account.owner ? [{ tone: "ok", text: account.owner }] : []),
-    ...account.limits.flatMap((limit) => runOutNote(limit, now)),
+    ...account.limits.flatMap((limit) => [...perDayNote(limit, now), ...runOutNote(limit, now)]),
     ...freeResetNote(account.freeResets, now),
     ...ageNote(account, now),
   ],

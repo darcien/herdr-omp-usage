@@ -41,7 +41,7 @@ test("a limit without a window shows only when there is no other", () => {
   const extra = limit(undefined, { usedFraction: 0.95 });
   assert.deepEqual(usage([extra, limit(WEEK, { usedFraction: 0.1 })]), [["7d", 0.1]]);
   const [account] = accounts({ reports: [report("anthropic", [extra])] });
-  assert.deepEqual(details(account, NOW).rows, [{ name: "Extra usage", tone: "crit", used: "95%", budget: "", reset: "" }]);
+  assert.deepEqual(details(account, NOW).rows, [{ name: "Extra usage", tone: "crit", used: "95%", reset: "" }]);
 });
 
 test("a window id gives the duration when omp leaves it out", () => {
@@ -57,7 +57,7 @@ test("a partial refill has no pace", () => {
     reports: [report("synthetic", [limit({ ...WEEK, resetsAt: NOW + 2 * HOUR, resetLabel: "regen" }, { usedFraction: 0.6 })])],
   });
   assert.equal(elapsed(limits[0], NOW), null);
-  assert.equal(details({ limits, freeResets: {}, fetchedAt: NOW }, NOW).rows[0].budget, "");
+  assert.deepEqual(details({ limits, freeResets: {}, fetchedAt: NOW }, NOW).notes, []);
 });
 
 test("used comes from the best available amount and stays in range", () => {
@@ -146,7 +146,7 @@ test("a reading ends at its reset", () => {
   assert.deepEqual(current(account, NOW - 1).limits, [spent]);
 
   const { rows, notes } = details(current(account, NOW), NOW);
-  assert.deepEqual(rows, [{ name: "5h", tone: "ok", used: "…", budget: "", reset: "…" }]);
+  assert.deepEqual(rows, [{ name: "5h", tone: "ok", used: "…", reset: "…" }]);
   assert.deepEqual(notes, [{ tone: "ok", text: "Waiting for new data" }]);
 
   const refill = { ...spent, resetLabel: "regen" };
@@ -188,33 +188,38 @@ const texts = (value, now = NOW) => details(value, now).notes.map(({ tone, text 
 const five = { name: "5h", tag: "5h", used: 0.29, durationMs: 5 * HOUR, resetsAt: NOW + 4 * HOUR };
 const week = { name: "7d", tag: "7d", used: 0.83, durationMs: 7 * DAY, resetsAt: NOW + 43 * HOUR };
 
-test("details give the safe rate until the reset, and the time the row does not show", () => {
+test("details give exact use, and the time the row does not show", () => {
   const value = account([five, week]);
   assert.deepEqual(details(value, NOW, false), {
     title: "Codex",
-    columns: ["Used", "Budget", "Resets"],
+    columns: ["Used", "Resets"],
     rows: [
-      { name: "5h", tone: "ok", used: "29%", budget: "17%/h", reset: "16:00" },
-      { name: "7d", tone: "warn", used: "83%", budget: "9%/day", reset: "Fri 07:00" },
+      { name: "5h", tone: "ok", used: "29%", reset: "16:00" },
+      { name: "7d", tone: "warn", used: "83%", reset: "Fri 07:00" },
     ],
-    notes: [{ tone: "warn", text: "7d runs out about Thu 13:00" }],
+    notes: [
+      { tone: "ok", text: "7d has 9% per day left" },
+      { tone: "warn", text: "7d may run out before the reset" },
+    ],
   });
   const inClockMode = details(value, NOW, true);
-  assert.equal(inClockMode.columns[2], "Resets in");
+  assert.equal(inClockMode.columns[1], "Resets in");
   assert.deepEqual(inClockMode.rows.map(({ reset }) => reset), ["4h", "1d19h"]);
 });
 
-test("the budget is never more than what is left", () => {
-  const budgetOf = (limit) => details(account([limit]), NOW).rows[0].budget;
-  assert.equal(budgetOf({ ...five, used: 0.5, resetsAt: NOW + 10 * MINUTE }), "50%/h");
-  assert.equal(budgetOf({ ...week, used: 1 }), "0%/day");
-  assert.equal(budgetOf({ ...week, used: 0.995 }), "<1%/day");
+test("a long limit says what is left per day, until its last day", () => {
+  assert.deepEqual(texts(account([{ ...week, used: 0.02 }])), [["ok", "7d has 54% per day left"]]);
+  assert.deepEqual(texts(account([{ ...week, used: 0.995 }]))[0], ["ok", "7d has <1% per day left"]);
+  assert.deepEqual(texts(account([{ ...week, resetsAt: NOW + 23 * HOUR }])), []);
+  assert.deepEqual(texts(account([{ ...week, used: 1 }])), []);
 });
 
-test("a run-out shows only for a coloured limit that ends before its reset", () => {
+test("a run-out warning needs a coloured limit that is ahead of the clock", () => {
   assert.deepEqual(texts(account([{ ...five, used: 0.4 }])), []);
-  assert.deepEqual(texts(account([{ ...week, used: 1 }])), []);
-  assert.deepEqual(texts(account([{ ...week, used: 0.8, resetsAt: NOW + HOUR }])), []);
+  assert.deepEqual(texts(account([{ ...five, used: 0.8, resetsAt: NOW + 0.5 * HOUR }])), []);
+  assert.deepEqual(texts(account([{ ...five, used: 1 }])), []);
+  assert.deepEqual(texts(account([{ ...five, used: 0.6 }])), [["warn", "5h may run out before the reset"]]);
+  assert.deepEqual(texts(account([{ ...five, used: 0.95 }])), [["crit", "5h may run out before the reset"]]);
 });
 
 test("a free reset shows its next expiry, in yellow on its last day", () => {

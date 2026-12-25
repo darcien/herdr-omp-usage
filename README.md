@@ -28,10 +28,11 @@ If the fill is past the tick, the quota runs out before the reset at the current
 
 The details show what the row leaves out:
 
-- **Budget:** how much you can use per hour or per day and still last until the reset.
+- The exact share of the quota used.
+- For windows longer than a day, how much you can use per day and still last until the reset.
 - The reset as a clock time. In clock mode, it is the time left.
 - Limits for one model, if the provider has them.
-- When the quota runs out at the current rate, if that is before the reset.
+- A warning if the quota may run out before the reset. It has no time, because usage comes in bursts.
 - Free resets and when the next one expires. The line is yellow on the last day.
 
 After a reset, the bar is empty and the time is `…` until omp has new data. This can take about 6 minutes.

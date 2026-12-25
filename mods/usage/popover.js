@@ -14,19 +14,19 @@ export const TONES = { warn: "ansi3", crit: "ansi1" };
 const heightOf = ({ rows, notes }) =>
   2 * (PADDING + BORDER) + LINE * (1 + rows.length + notes.length) + (notes.length ? NOTES_GAP : 0);
 
-function line(name, [used, budget, reset]) {
+function line(name, [used, reset]) {
   const cell = (width, text) => text.w(width).flex_none().text_right().whitespace_nowrap();
   return h_flex().h(LINE).gap(8).items_center()
     .child(name.flex_1().min_w(0).truncate())
-    .children([cell(32, used), cell(50, budget), cell(56, reset)]);
+    .children([cell(32, used), cell(64, reset)]);
 }
 
 export function popover(t, { title, columns, rows, notes }) {
   const text = (value, color) => div().text_color(color).child(value);
   return v_flex().w_full().px(10).py(PADDING).text_size(11.5)
     .child(line(text(title, t.foreground), columns.map((column) => text(column, t.dim))))
-    .children(rows.map(({ name, tone, used, budget, reset }) =>
-      line(text(name, t.muted), [text(used, t[TONES[tone]] ?? t.foreground), text(budget, t.muted), text(reset, t.muted)])))
+    .children(rows.map(({ name, tone, used, reset }) =>
+      line(text(name, t.muted), [text(used, t[TONES[tone]] ?? t.foreground), text(reset, t.muted)])))
     .when(notes.length > 0, (el) => el.child(v_flex().pt(NOTES_GAP)
       .children(notes.map((note) =>
         h_flex().h(LINE).items_center().child(text(note.text, t[TONES[note.tone]] ?? t.muted).truncate())))));
