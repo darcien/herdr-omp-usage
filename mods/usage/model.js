@@ -72,11 +72,10 @@ const nameApart = (limit, index, limits) =>
 
 const freeResetsOf = ({ availableCount = 0, credits = [] } = {}) => ({
   count: availableCount,
-  expiresAt: Math.min(
-    ...credits
-      .filter(({ status, expiresAt }) => status === "available" && expiresAt)
-      .map(({ expiresAt }) => Date.parse(expiresAt)),
-  ),
+  expiries: credits
+    .filter(({ status, expiresAt }) => status === "available" && expiresAt)
+    .map(({ expiresAt }) => Date.parse(expiresAt))
+    .sort((a, b) => a - b),
 });
 
 const ownerOf = ({ email, orgName, credentialId } = {}) =>
@@ -159,9 +158,10 @@ const dayOf = (at, now) => {
 
 export const clock = (at, now) => (at - now < DAY ? timeOf(at) : dayOf(at, now));
 
-const isSameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
-
-const moment = (at, now) => (isSameDay(at, now) ? timeOf(at) : dayOf(at, now));
+const fullDate = (at) => {
+  const date = new Date(at);
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${timeOf(at)}`;
+};
 
 export const isStale = ({ fetchedAt }, now) => now - fetchedAt > STALE_AFTER;
 
@@ -171,55 +171,60 @@ const percent = (share) => {
   return `${Math.floor(share * 100 + 1e-9)}%`;
 };
 
-const resetOf = ({ resetsAt, expired }, now, showClock) => {
-  if (expired) return "…";
-  if (!resetsAt) return "";
-  return showClock ? countdown(resetsAt - now) : moment(resetsAt, now);
-};
-
-const toRow = (limit, now, showClock) => ({
-  name: limit.name,
-  tone: band(limit, now),
-  used: limit.expired ? "…" : percent(limit.used),
-  reset: resetOf(limit, now, showClock),
+const timeLine = (verb, at, now, tone = "ok") => ({
+  text: `${verb} in ${countdown(at - now)}`,
+  date: fullDate(at),
+  tone,
 });
+
+const resetLines = ({ resetsAt, resetLabel, expired }, now) => {
+  if (expired) return [{ text: "Waiting for new data", tone: "ok" }];
+  return resetsAt ? [timeLine(resetLabel ? "Refills" : "Resets", resetsAt, now)] : [];
+};
 
 const perDayNote = (limit, now) => {
   const days = (limit.resetsAt - now) / DAY;
   if (!isLong(limit) || limit.resetLabel || limit.used === 1 || !(days >= 1)) return [];
-  return [{ tone: "ok", text: `${limit.name} has ${percent((1 - limit.used) / days)} per day left` }];
+  return [{ tone: "ok", text: `${percent((1 - limit.used) / days)} per day left` }];
 };
 
 const runOutNote = (limit, now) => {
   const tone = band(limit, now);
   const share = elapsed(limit, now);
   if (tone === "ok" || limit.used === 1 || share === null || limit.used <= share) return [];
-  return [{ tone, text: `${limit.name} may run out before the reset` }];
+  return [{ tone, text: "May run out early" }];
 };
 
-const freeResetNote = ({ count, expiresAt }, now) => {
-  if (!count || expiresAt <= now) return [];
-  const label = count === 1 ? "1 free reset" : `${count} free resets`;
-  if (expiresAt === Infinity) return [{ tone: "ok", text: label }];
+const limitBlock = (limit, now) => ({
+  name: limit.name,
+  amount: limit.expired ? "…" : percent(limit.used),
+  unit: "used",
+  tone: band(limit, now),
+  lines: resetLines(limit, now),
+  notes: [...perDayNote(limit, now), ...runOutNote(limit, now)],
+});
+
+const freeResetBlocks = ({ count, expiries }, now) => {
+  const ahead = expiries.filter((at) => at > now);
+  const left = count - (expiries.length - ahead.length);
+  if (left <= 0) return [];
   return [{
-    tone: expiresAt - now < DAY ? "warn" : "ok",
-    text: `${label}, ${count === 1 ? "expires" : "next expires"} ${moment(expiresAt, now)}`,
+    name: left === 1 ? "Free reset" : "Free resets",
+    amount: String(left),
+    unit: "available",
+    tone: "ok",
+    lines: ahead.map((at) => timeLine("Expires", at, now, at - now < DAY ? "warn" : "ok")),
+    notes: [],
   }];
 };
 
-const ageNote = (account, now) => {
-  if (account.limits.some(({ expired }) => expired)) return [{ tone: "ok", text: "Waiting for new data" }];
-  return isStale(account, now) ? [{ tone: "ok", text: `Updated ${countdown(now - account.fetchedAt)} ago` }] : [];
-};
-
-export const details = (account, now, showClock) => ({
+export const details = (account, now) => ({
+  provider: account.provider,
   title: account.name,
-  columns: ["Used", showClock ? "Resets in" : "Resets"],
-  rows: account.limits.map((limit) => toRow(limit, now, showClock)),
-  notes: [
-    ...(account.owner ? [{ tone: "ok", text: account.owner }] : []),
-    ...account.limits.flatMap((limit) => [...perDayNote(limit, now), ...runOutNote(limit, now)]),
-    ...freeResetNote(account.freeResets, now),
-    ...ageNote(account, now),
+  owner: account.owner,
+  age: isStale(account, now) ? `Updated ${countdown(now - account.fetchedAt)} ago` : undefined,
+  blocks: [
+    ...account.limits.map((limit) => limitBlock(limit, now)),
+    ...freeResetBlocks(account.freeResets, now),
   ],
 });

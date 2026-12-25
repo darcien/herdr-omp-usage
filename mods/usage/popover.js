@@ -3,33 +3,43 @@ import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, openOverlay, settings } from "herdr";
 
 const WIDTH = 252;
-const LINE = 18;
+const LINE = 16;
 const PADDING = 8;
 const BORDER = 1;
-const NOTES_GAP = 4;
+const GAP = 8;
 const DISTANCE = 5;
 const HOVER_DELAY = 500;
 export const TONES = { warn: "ansi3", crit: "ansi1" };
 
-const heightOf = ({ rows, notes }) =>
-  2 * (PADDING + BORDER) + LINE * (1 + rows.length + notes.length) + (notes.length ? NOTES_GAP : 0);
+const linesIn = ({ lines, notes }) => 1 + lines.length + (notes.length ? 1 : 0);
 
-function line(name, [used, reset]) {
-  const cell = (width, text) => text.w(width).flex_none().text_right().whitespace_nowrap();
-  return h_flex().h(LINE).gap(8).items_center()
-    .child(name.flex_1().min_w(0).truncate())
-    .children([cell(32, used), cell(64, reset)]);
+const heightOf = ({ blocks }) =>
+  blocks.reduce((height, block) => height + GAP + LINE * linesIn(block), 2 * (PADDING + BORDER) + LINE);
+
+const line = () => h_flex().h(LINE).items_center().whitespace_nowrap();
+const label = (color, value) => div().flex_1().min_w(0).truncate().text_color(color).child(value);
+const text = (color, value) => div().flex_none().text_color(color).child(value);
+
+function block(t, { name, amount, unit, tone, lines, notes }) {
+  const color = (key, plain) => t[TONES[key]] ?? plain;
+  return v_flex().pt(GAP)
+    .child(line().gap(6)
+      .children([label(t.foreground, name), text(color(tone, t.foreground), amount), text(t.muted, unit)]))
+    .children(lines.map((entry) => line().gap(6)
+      .child(label(color(entry.tone, t.muted), entry.text))
+      .when(entry.date, (el) => el.child(text(t.muted, entry.date)))))
+    .when(notes.length > 0, (el) => el.child(line().children(notes.flatMap((note, index) => [
+      ...(index ? [text(t.muted, " · ")] : []),
+      text(color(note.tone, t.muted), note.text),
+    ]))));
 }
 
-export function popover(t, { title, columns, rows, notes }) {
-  const text = (value, color) => div().text_color(color).child(value);
+export function popover(t, icon, { title, owner, age, blocks }) {
   return v_flex().w_full().px(10).py(PADDING).text_size(11.5)
-    .child(line(text(title, t.foreground), columns.map((column) => text(column, t.dim))))
-    .children(rows.map(({ name, tone, used, reset }) =>
-      line(text(name, t.muted), [text(used, t[TONES[tone]] ?? t.foreground), text(reset, t.muted)])))
-    .when(notes.length > 0, (el) => el.child(v_flex().pt(NOTES_GAP)
-      .children(notes.map((note) =>
-        h_flex().h(LINE).items_center().child(text(note.text, t[TONES[note.tone]] ?? t.muted).truncate())))));
+    .child(line().gap(6)
+      .children([icon, text(t.foreground, title).font_bold(), label(t.muted, owner ?? "")])
+      .when(age, (el) => el.child(text(t.muted, age))))
+    .children(blocks.map((entry) => block(t, entry)));
 }
 
 export class Popover {

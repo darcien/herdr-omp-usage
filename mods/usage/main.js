@@ -124,7 +124,7 @@ export default class Usage extends View {
 
   point(account, index, { bounds }, cx) {
     const offset = index * ROW_HEIGHT + FRAME_TOP;
-    this.popover.point(index, bounds, offset, cx, () => details(account, Date.now(), this.clock));
+    this.popover.point(index, bounds, offset, cx, () => details(account, Date.now()));
   }
 
   toggleClock(cx) {
@@ -136,7 +136,7 @@ export default class Usage extends View {
 
   render() {
     const t = theme();
-    if (this.detail) return popover(t, this.detail);
+    if (this.detail) return popover(t, icon(t, this.detail.provider), this.detail);
     if (!this.accounts.length) return div();
     const now = Date.now();
     const narrow = findNode(layout(), "sidebar")?.size?.px < RAIL_BELOW;
