@@ -50,8 +50,8 @@ function bar(t, window, now) {
     .when(at !== null && window.used < 1, (el) => el.children(tick(t, at)));
 }
 
-function resetTime({ resetsAt, expired }, now, showClock) {
-  if (expired) return "…";
+function resetTime({ resetsAt, ready }, now, showClock) {
+  if (ready) return "ready";
   if (!resetsAt) return "";
   return showClock ? clock(resetsAt, now) : countdown(resetsAt - now);
 }

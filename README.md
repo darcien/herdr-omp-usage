@@ -40,7 +40,7 @@ The details have one block for each limit, including limits for one model that t
 
 Free resets have their own block, with the expiry of each one. An expiry is yellow on its last day.
 
-After a reset, the bar is empty and the time is `…` until omp has new data. This can take about 6 minutes.
+A window shows `ready` instead of a time when its quota is full and its clock has not started. It starts when you use it. A window also shows `ready` just after a reset, until omp has new data. This can take about 6 minutes.
 
 A faded row has data older than 15 minutes.
 

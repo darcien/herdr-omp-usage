@@ -100,14 +100,21 @@ export const accounts = ({ reports }) => {
   }));
 };
 
-const expire = (limit, now) =>
-  limit.resetsAt <= now && !limit.resetLabel
-    ? { ...limit, used: 0, resetsAt: undefined, expired: true }
-    : limit;
+// Before first use, Codex reports a reset one full window after each reading, and Claude reports none.
+const isUnstarted = ({ used, durationMs, resetsAt, resetLabel }, fetchedAt) =>
+  used === 0 && durationMs > 0 && !resetLabel && (!resetsAt || resetsAt - fetchedAt > durationMs - MINUTE);
+
+const settle = (limit, fetchedAt, now) => {
+  if (isUnstarted(limit, fetchedAt)) return { ...limit, resetsAt: undefined, ready: true };
+  if (limit.resetsAt <= now && !limit.resetLabel) {
+    return { ...limit, used: 0, resetsAt: undefined, ready: true, resetAt: limit.resetsAt };
+  }
+  return limit;
+};
 
 export const current = (account, now) => ({
   ...account,
-  limits: account.limits.map((limit) => expire(limit, now)),
+  limits: account.limits.map((limit) => settle(limit, account.fetchedAt, now)),
 });
 
 export const isLong = ({ tag, durationMs }) => durationMs >= DAY || tag === "mo";
@@ -176,8 +183,9 @@ const timeLine = (verb, at, now, tone = "ok") => ({
   tone,
 });
 
-const resetLines = ({ resetsAt, resetLabel, expired }, now) => {
-  if (expired) return [{ text: "Waiting for new data", tone: "ok" }];
+const resetLines = ({ resetsAt, resetLabel, ready, resetAt }, now) => {
+  if (resetAt) return [{ text: `Reset ${countdown(now - resetAt)} ago`, date: fullDate(resetAt), tone: "ok" }];
+  if (ready) return [{ text: "Starts when you use it", tone: "ok" }];
   return resetsAt ? [timeLine(resetLabel ? "Refills" : "Resets", resetsAt, now)] : [];
 };
 
@@ -196,8 +204,8 @@ const runOutNote = (limit, now) => {
 
 const limitBlock = (limit, now) => ({
   name: limit.name,
-  amount: limit.expired ? "…" : percent(limit.used),
-  unit: "used",
+  amount: limit.resetAt ? "" : percent(limit.used),
+  unit: limit.resetAt ? "No data yet" : "used",
   tone: band(limit, now),
   lines: resetLines(limit, now),
   notes: [...perDayNote(limit, now), ...runOutNote(limit, now)],

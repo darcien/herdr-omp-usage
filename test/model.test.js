@@ -150,12 +150,39 @@ test("a reading ends at its reset", () => {
   const account = { name: "Codex", fetchedAt: NOW, freeResets: { count: 0, expiries: [] }, limits: [spent] };
   assert.deepEqual(current(account, NOW - 1).limits, [spent]);
 
-  assert.deepEqual(details(current(account, NOW), NOW).blocks, [
-    { name: "5h", amount: "…", unit: "used", tone: "ok", lines: [{ text: "Waiting for new data", tone: "ok" }], notes: [] },
+  assert.deepEqual(details(current(account, NOW), NOW + 3 * MINUTE).blocks, [
+    {
+      name: "5h", amount: "", unit: "No data yet", tone: "ok",
+      lines: [{ text: "Reset 3m ago", date: "2026-01-21 12:00", tone: "ok" }],
+      notes: [],
+    },
   ]);
 
   const refill = { ...spent, resetLabel: "regen" };
   assert.deepEqual(current({ limits: [refill] }, NOW).limits, [refill]);
+});
+
+test("an unused window is ready, not counting down", () => {
+  const settled = (limit, now = NOW) => current(account([limit]), now).limits[0];
+  const rolling = { ...five, used: 0, resetsAt: NOW + 5 * HOUR };
+  const unknown = { ...five, used: 0, resetsAt: undefined };
+  for (const limit of [rolling, unknown]) {
+    const value = settled(limit);
+    assert.equal(value.ready, true);
+    assert.equal(elapsed(value, NOW), null);
+    const [block] = details(account([value]), NOW).blocks;
+    assert.deepEqual([block.amount, block.unit, block.lines], ["0%", "used", [{ text: "Starts when you use it", tone: "ok" }]]);
+  }
+  assert.equal(settled(rolling, NOW + 6 * HOUR).resetAt, undefined);
+
+  const counting = [
+    { ...five, used: 0 },
+    { ...week, used: 0 },
+    { ...rolling, used: 0.01 },
+    { ...rolling, resetLabel: "regen" },
+    { name: "mo", tag: "mo", used: 0 },
+  ];
+  for (const limit of counting) assert.deepEqual(settled(limit), limit);
 });
 
 test("countdown rounds down and drops zero units", () => {

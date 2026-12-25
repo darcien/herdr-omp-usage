@@ -43,8 +43,10 @@ details. It needs omp. The preview uses sample data.
   pointer leaves the row.
 - A row shows the two shortest account-wide windows. The details also list the
   limits for one model.
-- When a window resets, the bar is empty and the time is `…` until omp has new
-  data. The details say `Waiting for new data`.
+- A window that has not started shows an empty bar without a tick, and `ready`
+  instead of a time. The details say `0% used` and `Starts when you use it`.
+- Just after a reset, the row also shows `ready`. Until omp has new data, the
+  details say `No data yet` and `Reset 3m ago`, with the date.
 - Data older than 15 minutes dims the row to 45%. The details say
   `Updated 22m ago`.
 - If one provider has several accounts, each has a row. The details show the
@@ -78,6 +80,9 @@ details. It needs omp. The preview uses sample data.
   one line to the log. `omp` must be on the `PATH`.
 - **To rename the mod,** change `NAME` in `popover.js`. Use the same name for the
   folder, and for the `id` and `mod` of the layout block.
+- **An unused window looks different for each provider.** Codex reports a reset one
+  full window after each reading, so it never gets closer. Claude reports no
+  reset.
 - **Put the block low in the sidebar.** The details open above it.
 - The folded style needs a sidebar column with the ID `sidebar`.
 - Herdr's `tooltip` takes only plain text. This is why the details are an overlay.
