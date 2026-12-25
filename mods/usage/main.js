@@ -59,7 +59,6 @@ function resetTime({ resetsAt, expired }, now, showClock) {
 
 function cell(t, window, now, showClock) {
   const label = (width) => div().w(width).flex_none().text_right().whitespace_nowrap().text_color(t.dim);
-  if (!window) return [label(18), div().flex_1(), label(32)];
   return [
     label(18).child(window.tag),
     bar(t, window, now),
@@ -88,7 +87,7 @@ function row(t, account, index, now, showClock) {
 
 function rail(t, account, index, now) {
   return shell(t, account, index, now).justify_center().gap(4)
-    .children(slots(account.limits).filter(Boolean).map((window) => railBar(t, window, now)));
+    .children(slots(account.limits).map((window) => railBar(t, window, now)));
 }
 
 export default class Usage extends View {

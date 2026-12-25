@@ -15,7 +15,7 @@ const limit = (window, amount, scope = {}) => ({ id: "limit", label: "Extra usag
 const report = (provider, limits, email) => ({ provider, fetchedAt: NOW, metadata: { email }, limits });
 const usage = (limits) =>
   accounts({ reports: [report("anthropic", limits)] }).flatMap(({ limits: found }) =>
-    slots(found).filter(Boolean).map(({ tag, used }) => [tag, used]),
+    slots(found).map(({ tag, used }) => [tag, used]),
   );
 
 test("an account-wide limit wins over a model limit", () => {
@@ -110,13 +110,12 @@ test("accounts without an email still get distinct owners", () => {
   );
 });
 
-test("a single long window goes to the right slot", () => {
+test("a row shows at most the two shortest windows", () => {
   const short = { id: "5h", tag: "5h", durationMs: 5 * HOUR };
   const long = { id: "7d", tag: "7d", durationMs: 7 * DAY };
   const month = { id: "monthly", tag: "mo" };
-  assert.deepEqual(slots([short]), [short, undefined]);
-  assert.deepEqual(slots([long]), [undefined, long]);
-  assert.deepEqual(slots([month]), [undefined, month]);
+  assert.deepEqual(slots([short]), [short]);
+  assert.deepEqual(slots([long]), [long]);
   assert.deepEqual(slots([short, long, month]), [short, long]);
 });
 
@@ -261,7 +260,7 @@ test("details list the limits that the row hides, each with its own name", () =>
   ];
   const [value] = accounts({ reports: [report("anthropic", limits)] });
   assert.deepEqual(details(value, NOW).blocks.map(({ name }) => name), ["7d", "Other Models", "7d Fable", "Extra usage"]);
-  assert.equal(slots(value.limits).filter(Boolean).length, 1);
+  assert.equal(slots(value.limits).length, 1);
 });
 
 test("details show the owner and the age only when they matter", () => {

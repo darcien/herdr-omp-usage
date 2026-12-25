@@ -118,8 +118,7 @@ export const slots = (limits) => {
     const known = byId.get(limit.id);
     if (!known || limit.used > known.used) byId.set(limit.id, limit);
   }
-  const [first, second] = byId.values();
-  return first && !second && isLong(first) ? [undefined, first] : [first, second];
+  return [...byId.values()].slice(0, 2);
 };
 
 export const elapsed = ({ durationMs, resetsAt, resetLabel }, now) => {

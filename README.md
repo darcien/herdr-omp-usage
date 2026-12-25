@@ -50,7 +50,7 @@ A provider without quota data has no row. With no rows, the block takes no space
 
 The mod runs `omp usage --json` every minute, so `omp` must be on your `PATH`. omp contacts the providers with its own logins.
 
-A row shows the two shortest windows. If a provider also reports limits for one model, the row shows only the account-wide ones.
+A row shows the two shortest windows. A single window fills the row. If a provider also reports limits for one model, the row shows only the account-wide ones.
 
 ## Install
 
