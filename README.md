@@ -1,6 +1,9 @@
-# Usage for Herdr
+# omp usage for Herdr
 
 A compact block above the sidebar footer that shows how much of each AI subscription quota is used and when it resets.
+
+> [!IMPORTANT]
+> This mod works only with [omp](https://github.com/can1357/oh-my-pi). It shows the providers that you are signed in to in omp. Without omp, the block stays empty and shows no error.
 
 ![Usage](preview.png)
 
@@ -43,7 +46,7 @@ A provider without quota data has no row. With no rows, the block takes no space
 
 ## Data
 
-The mod runs `omp usage --json` every minute, so `omp` must be on your `PATH`. Only providers signed in to omp show. omp contacts the providers with its own logins.
+The mod runs `omp usage --json` every minute, so `omp` must be on your `PATH`. omp contacts the providers with its own logins.
 
 A row shows the two shortest windows. If a provider also reports limits for one model, the row shows only the account-wide ones.
 
