@@ -102,6 +102,8 @@ export default class Usage extends View {
   }
 
   refresh(cx) {
+    if (this.refreshing) return;
+    this.refreshing = true;
     cx.spawn(async (cx) => {
       const { length } = this.accounts;
       try {
@@ -110,7 +112,9 @@ export default class Usage extends View {
       } catch (error) {
         console.log(`usage: ${error}`);
       }
+      this.refreshing = false;
       if (this.accounts.length !== length) this.popover.close();
+      this.popover.refresh();
       fit(this.accounts.length);
       cx.notify();
     });
@@ -120,9 +124,16 @@ export default class Usage extends View {
     this.popover?.close();
   }
 
-  point(account, index, { bounds }, cx) {
+  detailsOf(index) {
+    const now = Date.now();
+    return details(current(this.accounts[index], now), now);
+  }
+
+  point(index, { bounds }, cx) {
+    if (this.popover.index === index) return;
     const offset = index * ROW_HEIGHT + FRAME_TOP;
-    this.popover.point(index, bounds, offset, cx, () => details(account, Date.now()));
+    this.popover.point(index, bounds, offset, cx, () => this.detailsOf(index));
+    this.refresh(cx);
   }
 
   toggleClock(cx) {
@@ -142,7 +153,7 @@ export default class Usage extends View {
       .text_size(11.5).cursor_pointer().on_click((_event, cx) => this.toggleClock(cx))
       .children(this.accounts.map((account) => current(account, now)).map((account, index) =>
         (narrow ? rail(t, account, index, now) : row(t, account, index, now, this.clock))
-          .on_mouse_move((event, cx) => this.point(account, index, event, cx))
+          .on_mouse_move((event, cx) => this.point(index, event, cx))
           .on_hover((over) => over || this.popover.close(index))));
   }
 }

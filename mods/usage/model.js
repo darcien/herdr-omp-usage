@@ -225,11 +225,14 @@ const freeResetBlocks = ({ count, expiries }, now) => {
   }];
 };
 
+const ageOf = ({ fetchedAt }, now) =>
+  now - fetchedAt < MINUTE ? "Updated just now" : `Updated ${countdown(now - fetchedAt)} ago`;
+
 export const details = (account, now) => ({
   provider: account.provider,
   title: account.name,
   owner: account.owner,
-  age: isStale(account, now) ? `Updated ${countdown(now - account.fetchedAt)} ago` : undefined,
+  age: ageOf(account, now),
   blocks: [
     ...account.limits.map((limit) => limitBlock(limit, now)),
     ...freeResetBlocks(account.freeResets, now),

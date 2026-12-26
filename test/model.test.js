@@ -225,7 +225,7 @@ test("details give each limit its use, reset and advice", () => {
     provider: "openai-codex",
     title: "Codex",
     owner: undefined,
-    age: undefined,
+    age: "Updated just now",
     blocks: [
       {
         name: "5h", amount: "29%", unit: "used", tone: "ok",
@@ -290,11 +290,9 @@ test("details list the limits that the row hides, each with its own name", () =>
   assert.equal(slots(value.limits).length, 1);
 });
 
-test("details show the owner and the age only when they matter", () => {
-  const read = (extra) => {
-    const { owner, age } = details(account([five], extra), NOW);
-    return [owner, age];
-  };
-  assert.deepEqual(read(), [undefined, undefined]);
-  assert.deepEqual(read({ owner: "a@x.dev", fetchedAt: NOW - 22 * MINUTE }), ["a@x.dev", "Updated 22m ago"]);
+test("details always show the age of the data", () => {
+  const read = (age) => details(account([five], { fetchedAt: NOW - age }), NOW).age;
+  assert.equal(read(MINUTE - 1), "Updated just now");
+  assert.equal(read(MINUTE), "Updated 1m ago");
+  assert.equal(read(22 * MINUTE), "Updated 22m ago");
 });

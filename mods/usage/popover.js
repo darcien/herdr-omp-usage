@@ -39,24 +39,30 @@ function block(t, { name, amount, unit, tone, lines, notes }) {
 export function popover(t, icon, { title, owner, age, blocks }) {
   return v_flex().w_full().px(10).py(PADDING).text_size(11.5)
     .child(line().gap(6)
-      .children([icon, text(t.foreground, title).font_bold(), label(t.muted, owner ?? "")])
-      .when(age, (el) => el.child(text(t.muted, age))))
+      .children([icon, text(t.foreground, title).font_bold(), label(t.muted, owner ?? ""), text(t.muted, age)]))
     .children(blocks.map((entry) => block(t, entry)));
 }
 
 export class Popover {
   point(index, bounds, offset, cx, detail) {
-    if (this.index === index) return;
     const delay = this.overlay ? 0 : HOVER_DELAY;
     this.close();
     this.index = index;
-    this.opening = cx.timer.after(delay, () => this.open(bounds, offset, detail()));
+    this.open = () => this.show(bounds, offset, detail());
+    this.opening = cx.timer.after(delay, this.open);
   }
 
-  open(bounds, offset, detail) {
+  refresh() {
+    if (this.overlay) this.open();
+  }
+
+  show(bounds, offset, detail) {
     const { zoom } = settings();
+    const previous = this.overlay;
     const y = bounds.y - (offset + DISTANCE + heightOf(detail)) * zoom;
     this.overlay = openOverlay({ mod: NAME, kind: "window", width: WIDTH, at: { x: bounds.x, y }, props: { detail } });
+    // An open overlay keeps its props, so new data needs a new overlay.
+    if (previous) closeOverlay(previous);
   }
 
   close(index = this.index) {

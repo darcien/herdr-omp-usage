@@ -25,8 +25,9 @@ details. It needs omp. The preview uses sample data.
   is `ansi1`.
 - **Folded sidebar** (narrower than 160px): the icon and a 4 × 14px vertical bar
   for each window.
-- **Details**, 252px wide, above the block: the icon and the provider name in
-  bold, then one block for each limit. Lines are 16px, with 8px between blocks.
+- **Details**, 252px wide, above the block: the icon, the provider name in bold
+  and the age of the data on the right (`Updated 3m ago`, `muted`). Then one
+  block for each limit. Lines are 16px, with 8px between blocks.
   - `7d` on the left, `72% used` on the right.
   - `Resets in 2d19h` on the left, `2026-12-28 19:20` on the right.
   - Only when they apply: `10% per day left` and `May run out early`.
@@ -36,7 +37,8 @@ details. It needs omp. The preview uses sample data.
 ## How it behaves
 
 - Agent status has no effect on the block.
-- The rows refresh every 60 seconds. Nothing is animated.
+- The data refreshes every 60 seconds, and when the pointer reaches a row. Open
+  details show the new data at once. Nothing is animated.
 - A click on the block switches all rows between time left and clock time
   (`Mon 19:20`). The choice stays after a restart.
 - The details open after the pointer is on a row for 500 ms. They close when the
@@ -47,8 +49,9 @@ details. It needs omp. The preview uses sample data.
   instead of a time. The details say `0% used` and `Starts when you use it`.
 - Just after a reset, the row also shows `ready`. Until omp has new data, the
   details say `No data yet` and `Reset 3m ago`, with the date.
-- Data older than 15 minutes dims the row to 45%. The details say
-  `Updated 22m ago`.
+- The details always show the age of the data: `Updated just now` in the first
+  minute, then `Updated 3m ago`. Data older than 15 minutes also dims the row to
+  45%.
 - If one provider has several accounts, each has a row. The details show the
   owner.
 
@@ -86,6 +89,8 @@ details. It needs omp. The preview uses sample data.
 - **Put the block low in the sidebar.** The details open above it.
 - The folded style needs a sidebar column with the ID `sidebar`.
 - Herdr's `tooltip` takes only plain text. This is why the details are an overlay.
+- An open overlay keeps its first `props`. To show new data, open a new overlay,
+  then close the old one.
 - An overlay's `at` is in window pixels, but its `width` is multiplied by the
   zoom. Multiply your own offsets by `settings().zoom`.
 - Do not show a time for when a quota runs out. Usage comes in bursts, so the

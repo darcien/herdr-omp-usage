@@ -31,7 +31,7 @@ If the fill is past the tick, the quota runs out before the reset at the current
 | Switch between time left and clock time | Click the block. |
 | See the details | Point at a row. |
 
-The details have one block for each limit, including limits for one model that the row hides. Each block shows:
+The title line shows the age of the data, such as `Updated 3m ago`. Below it, the details have one block for each limit, including limits for one model that the row hides. Each block shows:
 
 - The exact share of the quota used.
 - The time left until the reset, and its full date.
@@ -48,7 +48,7 @@ A provider without quota data has no row. With no rows, the block takes no space
 
 ## Data
 
-The mod runs `omp usage --json` every minute, so `omp` must be on your `PATH`. omp contacts the providers with its own logins.
+The mod runs `omp usage --json` every minute and when you point at a row, so `omp` must be on your `PATH`. omp contacts the providers with its own logins. It keeps each answer for up to 5 minutes, so the data can be older than the last run.
 
 A row shows the two shortest windows. A single window fills the row. If a provider also reports limits for one model, the row shows only the account-wide ones.
 
