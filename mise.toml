@@ -1,16 +1,19 @@
 [tools]
 node = "26"
-shellcheck = "0.12.0"
 
 [tasks.test]
 description = "Run the model tests"
 run = "node --test"
 
 [tasks.check]
-description = "Lint the install script and load the mod once"
-run = ["shellcheck install.sh", "herdr-app check mods/usage"]
+description = "Load the mod once"
+run = "herdr-app check mods/usage"
 
 [tasks.install]
-description = "Test, then install the mod and layout into Herdr"
-depends = ["test"]
-run = "./install.sh"
+description = "Test, then copy the mod into Herdr"
+depends = ["test", "check"]
+run = """
+mod="${HERDR_APP_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/herdr-app}/mods/usage"
+mkdir -p "$mod"
+cp mods/usage/*.js mods/usage/mod.json "$mod/"
+"""

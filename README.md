@@ -1,93 +1,71 @@
 # omp usage for Herdr
 
-A compact block above the sidebar footer that shows how much of each AI subscription quota is used and when it resets.
-
-> [!IMPORTANT]
-> This mod works only with [omp](https://github.com/can1357/oh-my-pi). It shows the providers that you are signed in to in omp. Without omp, the block stays empty and shows no error.
+A sidebar block that shows how much of each AI subscription quota is used and when it resets.
 
 ![The usage block at the bottom left of the Herdr window](window.png)
 
-## Read a row
-
-![Usage rows, with the details open for Codex](preview.png)
-
-- The fill is the quota used.
-- The tick is now: the share of the window's time that has passed.
-- The time on the right is when the window resets.
-- A folded sidebar shows only the icons and fills.
-
-If the fill is past the tick, the quota runs out before the reset at the current rate.
-
-| Color | Quota used |
-|---|---|
-| Gray | Below 50%, or below 75% and not past the tick. |
-| Yellow | From 50% when past the tick, or from 75%. |
-| Red | From 90%. At 100%, the reset time is also red. |
-
-## Use
-
-| To | Do |
-|---|---|
-| Switch between time left and clock time | Click the block. |
-| See the details | Point at a row. |
-
-The title line shows the age of the data, such as `Updated 3m ago`. Below it, the details have one block for each limit, including limits for one model that the row hides. Each block shows:
-
-- The exact share of the quota used.
-- The time left until the reset, and its full date.
-- For windows of a day or longer, how much you can use per day and still last until the reset.
-- A warning if the quota may run out before the reset. It has no time, because usage comes in bursts.
-
-Free resets have their own block, with the expiry of each one. An expiry is yellow on its last day.
-
-A window shows `ready` instead of a time when its quota is full and its clock has not started. It starts when you use it. A window also shows `ready` just after a reset, until omp has new data. This can take about 6 minutes.
-
-A faded row has data older than 15 minutes.
-
-A provider without quota data has no row. With no rows, the block takes no space.
-
-## Data
-
-The mod runs `omp usage --json` every minute and when you point at a row, so `omp` must be on your `PATH`. omp contacts the providers with its own logins. It keeps each answer for up to 5 minutes, so the data can be older than the last run.
-
-A row shows the two shortest windows. A single window fills the row. If a provider also reports limits for one model, the row shows only the account-wide ones.
+It needs [omp](https://github.com/can1357/oh-my-pi) on your `PATH`, and shows the providers that you are signed in to there.
 
 ## Install
 
-### With the standard Herdr sidebar
+### With your agent
 
-```sh
-mise run install
-herdr-app do layout.switch --name usage
+```text
+Read ~/.config/herdr-app/AGENTS.md, then add this mod: https://github.com/darcien/herdr-omp-usage
 ```
 
-This copies the mod and builds a `usage` layout: your installed `main` layout with the block above the sidebar footer. It does not change `main`. To go back, run `herdr-app do layout.switch --name main`.
+### By hand
 
-After a Herdr update, run the install again. It replaces the `usage` layout, but keeps the theme you picked for `main`.
-
-### In your own layout
-
-1. Copy the mod:
+1. In this repo, copy the mod folder:
 
    ```sh
    cp -R mods/usage ~/.config/herdr-app/mods/
    ```
 
-2. In `~/.config/herdr-app/layouts/<name>.json`, add this block to the `children` of your sidebar column:
+2. If Herdr shows one of its own layouts, such as `main`, make a copy of it. Herdr replaces its own layouts at each start.
+
+   ```sh
+   herdr-app do layout.clone '{"name":"main","as":"my-layout"}'
+   ```
+
+   This command also switches to the copy. One copy is enough for all mods.
+
+3. In `~/.config/herdr-app/layouts/my-layout.json`, or the layout that you use, add this block to the `children` of the sidebar column:
 
    ```json
    { "id": "usage", "type": "block", "size": { "px": 0 }, "content": { "mod": "usage" } }
    ```
 
-- Keep the ID `usage`. The mod uses it to set its own height, so `0` is only the start value.
-- Put the block low in the sidebar, because the details open above it.
-- The folded style works only if the ID of the sidebar column is `sidebar`.
+   In a copy of `main`, the column is the node with the ID `sidebar`. A good place is before `sidebar-footer`. The mod sets its own height.
 
-Copy the mod folder. Do not symlink it, because Herdr does not see changes inside a symlinked mod folder.
+Do not use a symlink for the mod folder, because Herdr does not see changes inside it.
 
-## Test
+To update, copy the folder again, or run `mise run install`. To remove the mod, delete the block and the folder.
 
-```sh
-mise run test
-mise run check
-```
+## Read the row
+
+![Usage rows, with the details open for Codex](preview.png)
+
+- Each row is one account, with its two shortest windows.
+- The fill is the quota used. Yellow means act soon. Red means almost used up.
+- The tick is now: the share of the window's time that has passed. If the fill is past the tick, the quota runs out before the reset at the current rate.
+- The time on the right is when the window resets. Click the block to switch between time left and clock time.
+- `ready` means that the window has not started, or that it reset and omp has no new data yet. New data can take about 6 minutes.
+- A faded row has old data.
+- A narrow sidebar shows only icons and fills.
+
+## Details
+
+Point at a row to see every limit of the account, also the limits for one model. The details show the exact share used, the date of the reset, and the free resets. For long windows, they also show how much you can use per day.
+
+## Problems
+
+If the block does not show, run `omp usage --json` in a terminal. The block takes no space if omp is not on the `PATH`, or if no provider reports a quota.
+
+## Data
+
+The mod runs `omp usage --json` every minute and when you point at a row. omp contacts the providers with its own logins, and keeps each answer for up to 5 minutes. The mod stores only your choice of time left or clock time.
+
+## Develop
+
+Run `mise run test` and `mise run check` after a change, and `mise run install` to copy the mod into Herdr. [AGENTS.md](AGENTS.md) has the rules for the code, and [RECIPE.md](RECIPE.md) has the exact design.

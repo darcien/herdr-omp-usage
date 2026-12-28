@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { accounts, band, clock, countdown, current, details, elapsed, isStale, slots } from "../mods/usage/model.js";
+import { clock, countdown } from "../mods/usage/format.js";
+import { accounts, band, current, elapsed, isStale, slots } from "../mods/usage/limits.js";
+import { details } from "../mods/usage/model.js";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -222,7 +224,6 @@ const week = { name: "7d", tag: "7d", used: 0.83, durationMs: 7 * DAY, resetsAt:
 
 test("details give each limit its use, reset and advice", () => {
   assert.deepEqual(details(account([five, week], { provider: "openai-codex" }), NOW), {
-    provider: "openai-codex",
     title: "Codex",
     owner: undefined,
     age: "Updated just now",

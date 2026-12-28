@@ -1,31 +1,33 @@
 import { View, div, image, svg } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
-import { checking, exec, layout, props, run, theme } from "herdr";
-import { accounts, band, clock, countdown, current, details, elapsed, isLong, isStale, slots } from "./model.js";
-import { NAME, Popover, TONES, popover } from "./popover.js";
+import { Popup, h_flex, v_flex } from "gpui-base";
+import { checking, exec, layout, run, settings, theme } from "herdr";
+import { accounts, band, current, elapsed, isLong, isStale, slots } from "./limits.js";
+import { details, resetTime } from "./model.js";
+import { TONES, popover } from "./popover.js";
 import { provider } from "./providers.js";
 
 const ROW_HEIGHT = 24;
-const FRAME_TOP = 6;
-const FRAME_BOTTOM = 5;
-const RAIL_BELOW = 160;
+const FRAME_HEIGHT = 11;
+const PADDING = 8;
+const FOLD_BELOW = 160;
+const HOVER_DELAY = 500;
 const FILL = { ok: "muted", ...TONES };
 
 const percent = (share) => `${share * 100}%`;
 
-function findNode(node, id) {
-  if (node?.id === id) return node;
+function findBlock(node) {
+  if (node?.content?.mod === "usage") return node;
   for (const child of node?.children ?? []) {
-    const found = findNode(child, id);
+    const found = findBlock(child);
     if (found) return found;
   }
   return null;
 }
 
 function fit(count) {
-  const px = count ? count * ROW_HEIGHT + FRAME_TOP + FRAME_BOTTOM : 0;
-  const node = findNode(layout(), NAME);
-  if (node && node.size?.px !== px) run("layout.resize", { id: NAME, px });
+  const px = count ? count * ROW_HEIGHT + FRAME_HEIGHT : 0;
+  const block = findBlock(layout());
+  if (block && block.size?.px !== px) run("layout.resize", { id: block.id, px });
 }
 
 function icon(t, id) {
@@ -48,12 +50,6 @@ function bar(t, window, now) {
   return div().relative().flex_1().min_w(0).h(10)
     .child(div().absolute().left(0).right(0).top(3).h(4).rounded(2).overflow_hidden().bg(t.selected).child(fill))
     .when(at !== null && window.used < 1, (el) => el.children(tick(t, at)));
-}
-
-function resetTime({ resetsAt, ready }, now, showClock) {
-  if (ready) return "ready";
-  if (!resetsAt) return "";
-  return showClock ? clock(resetsAt, now) : countdown(resetsAt - now);
 }
 
 function cell(t, window, now, showClock) {
@@ -80,7 +76,7 @@ function shell(t, account, index, now) {
 }
 
 function row(t, account, index, now, showClock) {
-  return shell(t, account, index, now).px(8).gap(5)
+  return shell(t, account, index, now).px(PADDING).gap(5)
     .children(slots(account.limits).flatMap((window) => cell(t, window, now, showClock)));
 }
 
@@ -91,10 +87,9 @@ function rail(t, account, index, now) {
 
 export default class Usage extends View {
   init(_props, cx) {
-    this.detail = props()?.detail;
-    if (this.detail) return;
     this.accounts = [];
-    this.popover = new Popover();
+    this.folded = false;
+    this.open = false;
     this.clock = localStorage.getItem("clock") === "true";
     if (checking()) return;
     this.refresh(cx);
@@ -113,47 +108,64 @@ export default class Usage extends View {
         console.log(`usage: ${error}`);
       }
       this.refreshing = false;
-      if (this.accounts.length !== length) this.popover.close();
-      this.popover.refresh();
+      if (this.accounts.length !== length) this.hide(cx);
       fit(this.accounts.length);
       cx.notify();
     });
   }
 
-  close() {
-    this.popover?.close();
-  }
-
-  detailsOf(index) {
-    const now = Date.now();
-    return details(current(this.accounts[index], now), now);
-  }
-
-  point(index, { bounds }, cx) {
-    if (this.popover.index === index) return;
-    const offset = index * ROW_HEIGHT + FRAME_TOP;
-    this.popover.point(index, bounds, offset, cx, () => this.detailsOf(index));
+  point(index, cx) {
+    if (index === this.pointed) return;
+    this.pointed = index;
+    this.opening?.cancel();
+    if (this.open) cx.notify();
+    else this.opening = cx.timer.after(HOVER_DELAY, (cx) => this.show(cx));
     this.refresh(cx);
   }
 
-  toggleClock(cx) {
-    this.popover.close();
-    this.clock = !this.clock;
-    localStorage.setItem("clock", String(this.clock));
+  show(cx) {
+    this.open = true;
     cx.notify();
   }
 
+  hide(cx) {
+    this.opening?.cancel();
+    this.pointed = undefined;
+    this.open = false;
+    cx.notify();
+  }
+
+  toggleClock(cx) {
+    this.clock = !this.clock;
+    localStorage.setItem("clock", String(this.clock));
+    this.hide(cx);
+  }
+
+  resize(width, cx) {
+    const folded = width < FOLD_BELOW;
+    if (folded === this.folded) return;
+    this.folded = folded;
+    cx.notify();
+  }
+
+  details(t, account, now) {
+    return div().pl(PADDING).pb(5).child(popover(t, icon(t, account.provider), details(account, now)));
+  }
+
   render() {
-    const t = theme();
-    if (this.detail) return popover(t, icon(t, this.detail.provider), this.detail);
     if (!this.accounts.length) return div();
+    const t = theme();
     const now = Date.now();
-    const narrow = findNode(layout(), "sidebar")?.size?.px < RAIL_BELOW;
-    return v_flex().id(NAME).size_full().py(5).px(8).border_t(1).border_color(t.border)
+    const shown = this.accounts.map((account) => current(account, now));
+    // Rows have no gap, so leaving all of them is the only way to point at none.
+    const rows = v_flex().id("usage-rows").on_hover((over, cx) => over || this.hide(cx))
+      .children(shown.map((account, index) =>
+        (this.folded ? rail(t, account, index, now) : row(t, account, index, now, this.clock))
+          .on_mouse_move((_event, cx) => this.point(index, cx))));
+    const frame = v_flex().id("usage").w_full().py(5).px(PADDING).border_t(1).border_color(t.border)
       .text_size(11.5).cursor_pointer().on_click((_event, cx) => this.toggleClock(cx))
-      .children(this.accounts.map((account) => current(account, now)).map((account, index) =>
-        (narrow ? rail(t, account, index, now) : row(t, account, index, now, this.clock))
-          .on_mouse_move((event, cx) => this.point(index, event, cx))
-          .on_hover((over) => over || this.popover.close(index))));
+      .on_size_change(({ width }, cx) => this.resize(width / settings().zoom, cx)).child(rows);
+    return Popup.new("usage-popup", frame).anchor("bottom_left").w_full()
+      .when(this.open, (el) => el.content(this.details(t, shown[this.pointed], now)));
   }
 }

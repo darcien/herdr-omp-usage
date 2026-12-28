@@ -1,12 +1,12 @@
 # Repository Guidelines
 
-`README.md` says what the mod shows. The Herdr mod API is in
-`~/.config/herdr-app/AGENTS.md` and the `.d.ts` files next to it.
+`README.md` is for users. `RECIPE.md` has the exact design. The Herdr mod API is
+in `~/.config/herdr-app/AGENTS.md` and the `.d.ts` files next to it.
 
 ## Workflow
 
 - Edit only this repo. `mise run install` overwrites the copy in
-  `~/.config/herdr-app`.
+  `~/.config/herdr-app`. It never changes a layout.
 - After your last edit, run `mise run test` and `mise run check`.
 - `herdr-app check` does not lay out the mod. If you change the UI, install it
   and look at the result with `herdr-app shot <file.png>`.
@@ -16,8 +16,16 @@
 
 - Write clean, minimal, functional code. Add an abstraction only for a concrete
   need.
-- Keep `model.js` pure: no Herdr imports, and pass `now` as an argument. All
-  logic that needs a test goes there. `main.js` and `popover.js` only draw.
+- Keep these files pure: no Herdr imports, and pass `now` as an argument. Each one
+  uses only the ones before it. All logic that needs a test goes there.
+  1. `providers.js`: the name and icon of each provider.
+  2. `limits.js`: the omp report as accounts and limits, as numbers.
+  3. `format.js`: the only place that turns a time or a share into text.
+  4. `model.js`: what the row and the details show.
+- `main.js` runs omp, sets the height and draws the rows. `popover.js` draws the
+  details.
+- Do not depend on the IDs of layout nodes. Measure the width with
+  `on_size_change`.
 - Comment only what the code cannot say, in one line.
 - Test behavior that a user can see. Do not test layout or wiring.
 
@@ -37,6 +45,7 @@
 ## Writing
 
 - Use plain Simplified Technical English: short sentences, one term per concept.
+- State each fact in one file. Exact sizes and colors are only in `RECIPE.md`.
 - Update `README.md` and `RECIPE.md` when what the user sees changes.
 - `RECIPE.md` is the brief for the Herdr gallery. The Herdr guide sets its
   sections.
