@@ -11,6 +11,9 @@ in `~/.config/herdr-app/AGENTS.md` and the `.d.ts` files next to it.
 - `herdr-app check` does not lay out the mod. If you change the UI, install it
   and look at the result with `herdr-app shot <file.png>`.
 - If you edit the installed copy to test a state, run `mise run install` after.
+- Crop a screenshot to the block, then run `oxipng -o max --strip all <file.png>`.
+  `mise run check` fails if a PNG is larger than 100 KiB. For a full window, first
+  run `magick <in.png> -strip -resize '1600x>' -colors 256 <out.png>`.
 
 ## Code
 

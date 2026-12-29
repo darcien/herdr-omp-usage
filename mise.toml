@@ -6,8 +6,8 @@ description = "Run the model tests"
 run = "node --test"
 
 [tasks.check]
-description = "Load the mod once"
-run = "herdr-app check mods/usage"
+description = "Load the mod once, and list PNG files larger than 100 KiB"
+run = ["herdr-app check mods/usage", "! find . -name '*.png' -size +100k | grep ."]
 
 [tasks.install]
 description = "Test, then copy the mod into Herdr"
